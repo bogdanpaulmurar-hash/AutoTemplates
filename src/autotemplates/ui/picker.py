@@ -14,111 +14,25 @@ Ctrl+↑/↓ jump to the previous/next group. While searching every group is ope
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QCursor, QFont, QFontMetrics, QGuiApplication, QKeySequence, QPainter, QShortcut
-from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QSplitter, QStyle, QStyledItemDelegate, QTextBrowser, QToolButton, QVBoxLayout,
-                               QWidget)
+from PySide6.QtCore import QEvent, QPoint, Qt, QTimer, Signal
+from PySide6.QtGui import QCursor, QKeySequence, QShortcut
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QLabel, QLineEdit, QMenu, QSizePolicy, QSplitter, QTextBrowser,
+                               QToolButton, QVBoxLayout, QWidget)
 
-from autotemplates.core.formats import LANGUAGE_NAMES
 from autotemplates.core.grouping import FAVOURITES, RECENT, Group, folder_title, group_results
-from autotemplates.core.library import Template
-from autotemplates.core.shortcuts import PICKER_SHORTCUTS
+from autotemplates.core.library import Template, fold
+from autotemplates.core.shortcuts import PICKER_SHORTCUTS, display
 from autotemplates.i18n import t
 from autotemplates.ui import theme
+from autotemplates.ui.popup import PopupWindow
+from autotemplates.ui.templatelist import (ROLE_COLLAPSED, ROLE_COUNT, ROLE_FAV, ROLE_GROUP, ROLE_IS_HEADER, ROLE_NUM,
+                                           ROLE_REL, ROLE_SUB, Row, TemplateList, kind_label)
+from autotemplates.ui.widgets import KeyHints, search_icons
 
-ROLE_REL = Qt.UserRole + 1
-ROLE_SUB = Qt.UserRole + 2
-ROLE_FAV = Qt.UserRole + 3
-ROLE_IS_HEADER = Qt.UserRole + 4
-ROLE_GROUP = Qt.UserRole + 5  # group key of a header or of a template inside a group
-ROLE_NUM = Qt.UserRole + 6  # Alt+n number (1…9) of a template row
-ROLE_COLLAPSED = Qt.UserRole + 7
-ROLE_COUNT = Qt.UserRole + 8
-
-KIND_BADGE = {"rich": "Rich", "markdown": "MD", "text": "TXT", "code": "", "docx": "DOCX", "rtf": "RTF", "image": "IMG"}
+SLOW_PREVIEW_MS = 120  # a preview that takes longer shows the plain text from the index meanwhile
 
 
-def kind_label(tpl: Template) -> str:
-    if tpl.kind == "code":
-        return LANGUAGE_NAMES.get(tpl.language, tpl.language.upper() or "Code")
-    return KIND_BADGE.get(tpl.kind, tpl.kind)
-
-
-class ItemDelegate(QStyledItemDelegate):
-    """Two lines per template: name (+ shortcut, star) and category · type · preview.
-    Handles visual headers cleanly."""
-
-    def sizeHint(self, option, index) -> QSize:
-        fm = QFontMetrics(option.font)
-        if index.data(ROLE_IS_HEADER):
-            return QSize(200, fm.height() + 8)
-        return QSize(200, fm.height() * 2 + 14)
-
-    def paint(self, painter: QPainter, option, index) -> None:
-        painter.save()
-        c = theme.colors(self.parent().property("themeMode") or "dark")
-        rect = option.rect.adjusted(2, 1, -2, -1)
-
-        if index.data(ROLE_IS_HEADER):
-            selected = bool(option.state & QStyle.State_Selected)
-            painter.fillRect(rect, QColor(c["select"] if selected else c["panel2"]))
-            if selected:
-                painter.fillRect(QRect(rect.left(), rect.top() + 3, 3, rect.height() - 6), QColor(theme.ACCENT))
-            h_font = QFont(option.font)
-            h_font.setBold(True)
-            h_font.setPointSize(max(8, option.font.pointSize() - 1))
-            painter.setFont(h_font)
-            hfm = QFontMetrics(h_font)
-            arrow = "▸ " if index.data(ROLE_COLLAPSED) else "▾ "
-            count = f"{index.data(ROLE_COUNT)}"
-            count_w = hfm.horizontalAdvance(count) + 8
-            painter.setPen(QColor(c["muted"]))
-            painter.drawText(QRect(rect.right() - count_w - 6, rect.top() + 2, count_w, rect.height() - 4),
-                             Qt.AlignRight | Qt.AlignVCenter, count)
-            painter.setPen(QColor(theme.ACCENT))
-            title = hfm.elidedText(arrow + (index.data(Qt.DisplayRole) or ""), Qt.ElideRight,
-                                   rect.width() - count_w - 22)
-            painter.drawText(QRect(rect.left() + 8, rect.top() + 2, rect.width() - count_w - 22, rect.height() - 4),
-                             Qt.AlignLeft | Qt.AlignVCenter, title)
-            painter.setPen(QColor(c["border"]))
-            painter.drawLine(rect.left(), rect.bottom(), rect.right(), rect.bottom())
-            painter.restore()
-            return
-
-        if option.state & QStyle.State_Selected:
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(c["select"]))
-            painter.drawRoundedRect(rect, 6, 6)
-            painter.fillRect(QRect(rect.left(), rect.top() + 6, 3, rect.height() - 12), QColor(theme.ACCENT))
-        elif option.state & QStyle.State_MouseOver:
-            painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(c["hover"]))
-            painter.drawRoundedRect(rect, 6, 6)
-
-        name_font = QFont(option.font)
-        name_font.setBold(True)
-        fm = QFontMetrics(name_font)
-        x, y = rect.left() + 12, rect.top() + 5
-        number = index.data(ROLE_NUM)
-        if number:
-            painter.setPen(QColor(c["muted"]))
-            painter.setFont(option.font)
-            painter.drawText(QRect(rect.right() - 28, y, 22, fm.height()), Qt.AlignRight, f"{number}")
-        painter.setFont(name_font)
-        painter.setPen(QColor(c["text"]))
-        star = "★ " if index.data(ROLE_FAV) else ""
-        name = fm.elidedText(star + (index.data(Qt.DisplayRole) or ""), Qt.ElideRight, rect.width() - 50)
-        painter.drawText(QRect(x, y, rect.width() - 50, fm.height()), Qt.AlignLeft, name)
-        painter.setFont(option.font)
-        painter.setPen(QColor(c["muted"]))
-        sub_fm = QFontMetrics(option.font)
-        sub = sub_fm.elidedText(index.data(ROLE_SUB) or "", Qt.ElideRight, rect.width() - 24)
-        painter.drawText(QRect(x, y + fm.height() + 2, rect.width() - 24, sub_fm.height()), Qt.AlignLeft, sub)
-        painter.restore()
-
-
-class Picker(QWidget):
+class Picker(PopupWindow):
     insert_requested = Signal(str, bool)  # rel, shift (= the other mode)
     copy_requested = Signal(str, bool)
     edit_requested = Signal(str)
@@ -130,76 +44,91 @@ class Picker(QWidget):
     favourite_toggled = Signal(str)
 
     def __init__(self, controller) -> None:
-        super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+        super().__init__()
         self.controller = controller
         self.setObjectName("Picker")
-        self.setAttribute(Qt.WA_TranslucentBackground)
         self._results: list[Template] = []
         self._numbered: list[int] = []  # list rows of the templates reachable with Alt+1…9
         self._category: str | None = None
-        self._preview_timer = QTimer(self, singleShot=True, interval=60)
+        self._shown: tuple | None = None  # what the preview shows
+        self._preview_timer = QTimer(self, singleShot=True, interval=40)
         self._preview_timer.timeout.connect(self._update_preview)
+        self._slow_timer = QTimer(self, singleShot=True, interval=SLOW_PREVIEW_MS)
+        self._slow_timer.timeout.connect(self._preview_from_index)
+        controller.preview_loader.ready.connect(self._preview_ready)
 
-        frame = QFrame(self)
-        frame.setObjectName("PickerFrame")
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.addWidget(frame)
-        root = QVBoxLayout(frame)
-        root.setContentsMargins(10, 10, 10, 8)
-        root.setSpacing(8)
-
+        root = QVBoxLayout(self.frame)
+        root.setContentsMargins(12, 12, 12, 8)
+        root.setSpacing(10)
         top = QHBoxLayout()
+        top.setSpacing(6)
         self.search = QLineEdit()
         self.search.setObjectName("Search")
-        self.search.setClearButtonEnabled(True)
+        search_icons(self.search)
         self.search.textChanged.connect(lambda _text: self.refresh())
         self.search.installEventFilter(self)
         self.view_button = QToolButton()
-        self.view_button.setIcon(theme.glyph_icon("folder"))
+        theme.set_glyph(self.view_button, "groups")
         self.view_button.setCheckable(True)
-        self.view_button.setAutoRaise(True)
         self.view_button.toggled.connect(self._view_toggled)
         self.category = QComboBox()
-        self.category.setMinimumWidth(150)
+        self.category.setMinimumWidth(140)
+        self.category.setMaximumWidth(200)
+        self.category.setFocusPolicy(Qt.ClickFocus)
         self.category.currentIndexChanged.connect(self._category_changed)
         top.addWidget(self.search, 1)
-        top.addWidget(self.view_button)
         top.addWidget(self.category)
+        top.addWidget(self.view_button)
         root.addLayout(top)
 
-        self.list = QListWidget()
-        self.list.setItemDelegate(ItemDelegate(self.list))
-        self.list.setMouseTracking(True)
-        self.list.setUniformItemSizes(True)
+        self.list = TemplateList()
         self.list.installEventFilter(self)
-        self.list.currentRowChanged.connect(lambda _: self._preview_timer.start())
-        self.list.itemClicked.connect(self._item_clicked)
-        self.list.itemDoubleClicked.connect(lambda item: None if item.data(ROLE_IS_HEADER) else self._insert(False))
+        self.list.current_row_changed.connect(lambda _row: self._preview_timer.start())
+        self.list.row_clicked.connect(self._row_clicked)
+        self.list.row_double_clicked.connect(self._row_double_clicked)
+        self.list.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.list.customContextMenuRequested.connect(self._context_menu)
         self.preview = QTextBrowser()
         self.preview.setObjectName("Paper")  # white page: shows what will be pasted
         self.preview.setOpenLinks(False)
+        self.preview_title = QLabel()
+        self.preview_title.setObjectName("CardTitle")
+        self.preview_info = QLabel()
+        self.preview_info.setObjectName("Hint")
+        for label in (self.preview_title, self.preview_info):
+            label.setTextFormat(Qt.PlainText)
+            label.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)  # a long name must not widen the pane
+        self.preview_pane = QWidget()
+        side = QVBoxLayout(self.preview_pane)
+        side.setContentsMargins(4, 0, 0, 0)
+        side.setSpacing(2)
+        side.addWidget(self.preview_title)
+        side.addWidget(self.preview_info)
+        side.addSpacing(6)
+        side.addWidget(self.preview, 1)
         self.split = QSplitter(Qt.Horizontal)
         self.split.addWidget(self.list)
-        self.split.addWidget(self.preview)
+        self.split.addWidget(self.preview_pane)
         self.split.setStretchFactor(0, 5)
         self.split.setStretchFactor(1, 6)
+        self.split.setChildrenCollapsible(False)
         root.addWidget(self.split, 1)
 
         bottom = QHBoxLayout()
-        self.hint = QLabel()
-        self.hint.setObjectName("Hint")
-        bottom.addWidget(self.hint, 1)
-        for icon, tip, slot in (("note", "picker.noteit", self.noteit_requested.emit),
-                                ("new", "picker.new", self.new_requested.emit),
-                                ("edit", "picker.edit", self._edit),
-                                ("doc", "picker.editor", self.editor_requested.emit),
-                                ("settings", "picker.settings", self.settings_requested.emit)):
+        bottom.setSpacing(2)
+        self.hints = KeyHints()
+        bottom.addWidget(self.hints, 1)
+        for icon, tip, key, slot in (("note", "picker.noteit", "", self.noteit_requested.emit),
+                                     ("new", "picker.new", "new", self.new_requested.emit),
+                                     ("edit", "picker.edit", "edit", self._edit),
+                                     ("editor", "picker.editor", "", self.editor_requested.emit),
+                                     ("settings", "picker.settings", "settings", self.settings_requested.emit),
+                                     ("help", "help.open", "", self.help_requested.emit)):
             b = QToolButton()
-            b.setIcon(theme.glyph_icon(icon))
-            b.setToolTip(t(tip))
-            b.setAutoRaise(True)
-            b.clicked.connect(slot)
+            theme.set_glyph(b, icon, "muted")
+            b.setToolTip(t(tip) + (f" ({PICKER_SHORTCUTS[key]})" if key else ""))
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(lambda _=False, run=slot: run())
             bottom.addWidget(b)
         root.addLayout(bottom)
 
@@ -214,9 +143,13 @@ class Picker(QWidget):
 
     # ------------------------------------------------------------------ public
     def retranslate(self) -> None:
-        hk = self.controller.settings.get("hotkey")
         self.search.setPlaceholderText(t("picker.search"))
-        self.hint.setText(t("picker.hint", hotkey=hk))
+        rich = self.controller.settings.get("insert_mode") != "plain"
+        formats = (t("picker.key_rich"), t("picker.key_plain"))
+        self.hints.set_hints([("Enter", formats[0] if rich else formats[1]),
+                              ("Shift+Enter", formats[1] if rich else formats[0]),
+                              (display(PICKER_SHORTCUTS["copy"]), t("picker.key_copy")),
+                              (display(PICKER_SHORTCUTS["favourite"]), t("picker.key_favourite"))])
         self.view_button.setToolTip(t("picker.group_categories") + f" ({PICKER_SHORTCUTS['view']})")
         self.reload_categories()
 
@@ -226,9 +159,8 @@ class Picker(QWidget):
         self.category.clear()
         self.category.addItem(t("picker.all"), None)
         self.category.addItem("★ " + t("picker.favourites"), "★")
-        raw_cats = self.controller.library.categories() if callable(getattr(self.controller.library, "categories", None)) else getattr(self.controller.library, "categories", [])
-        for cat in raw_cats:
-            self.category.addItem(cat, cat)
+        for cat in self.controller.library.categories():
+            self.category.addItem(folder_title(cat), cat)
         idx = max(0, self.category.findData(current)) if current else 0
         self.category.setCurrentIndex(idx)
         self._category = self.category.currentData()
@@ -236,22 +168,21 @@ class Picker(QWidget):
 
     def popup(self, anchor: QPoint | None, hwnd: int = 0) -> None:
         s = self.controller.settings
-        self.setProperty("themeMode", s.get("theme"))
-        self.list.setProperty("themeMode", s.get("theme"))
-        self.preview.setVisible(bool(s.get("picker_show_preview")))
+        self.preview_pane.setVisible(bool(s.get("picker_show_preview")))
         w, h = int(s.get("picker_width")), int(s.get("picker_height"))
         if not s.get("picker_show_preview"):
             w = min(w, 460)
-        self.resize(w, h)
+        self.resize_frame(w, h)
         self.search.blockSignals(True)
         self.search.clear()
         self.search.blockSignals(False)
-        self.reload_categories()
+        self.retranslate()
         self.view_button.blockSignals(True)
         self.view_button.setChecked(self._grouped())
         self.view_button.blockSignals(False)
         self.refresh()
-        self._place(anchor or QCursor.pos())
+        pos = anchor or QCursor.pos()
+        self.place(pos + QPoint(0, 4), above=pos.y() - 28)
         self.show()
         self.raise_()
         self.activateWindow()
@@ -263,13 +194,12 @@ class Picker(QWidget):
         lib = self.controller.library
         s = self.controller.settings
         query = self.search.text()
-        self._results = lib.search(query, category=self._category, sort=s.get("picker_sort"))
-        grouped = self._grouped()
-        self.list.setUpdatesEnabled(False)
-        self.list.clear()
+        self._results, approximate = lib.search_info(query, category=self._category, sort=s.get("picker_sort"))
         self._numbered = []
-        self.list.setUniformItemSizes(not grouped)
-        if grouped and self._results:
+        rows: list[Row] = []
+        if approximate:
+            rows.append(Row(t("picker.approximate"), count=len(self._results)))
+        if self._grouped() and self._results and not approximate:
             searching = bool(query.strip())
             groups = group_results(self._results, lib.usage, searching=searching,
                                    filtered=self._category is not None,
@@ -278,51 +208,39 @@ class Picker(QWidget):
             collapsed = set() if searching else self._collapsed()
             for group in groups:
                 folded = group.key in collapsed
-                self._add_header(group, folded)
+                rows.append(Row(self._group_title(group), group=group.key, collapsed=folded, count=len(group.items)))
                 if not folded:
                     for tpl in group.items:
-                        self._add_template(tpl, group.key, show_category=group.special)
+                        self._add_template(rows, tpl, group.key, show_category=group.special)
         else:
             for tpl in self._results:
-                self._add_template(tpl, None, show_category=True)
-        self.list.setUpdatesEnabled(True)
+                self._add_template(rows, tpl, None, show_category=True)
+        self.list.empty_text = "" if rows else (
+            t("picker.no_match") if lib.templates else t("picker.empty_library", folder=str(lib.root)))
+        self.list.empty_glyph = "searchoff" if lib.templates else "inbox"
+        self.list.set_rows(rows, [] if approximate else fold(query).split())
         if self._results:
             row = self._find_row(select_rel, select_group)
             stops = self._stops()
-            self.list.setCurrentRow(row if row is not None else (stops[0] if stops else 0))
+            self.list.setCurrentRow(row if row is not None else stops[0])
         else:
-            empty = t("picker.empty_library", folder=str(lib.root)) if not lib.templates else t("picker.no_match")
-            self.preview.setHtml(f"<p style='color:gray'>{empty}</p>")
+            self._show_nothing()
 
-    def _add_template(self, tpl: Template, group: str | None, *, show_category: bool) -> None:
-        item = QListWidgetItem(tpl.name)
-        item.setData(ROLE_REL, tpl.rel)
-        item.setData(ROLE_GROUP, group)
-        sub = " · ".join(x for x in (tpl.category if show_category else "", kind_label(tpl),
-                                      f"⌨ {tpl.abbreviation}" if tpl.abbreviation else "",
-                                      " ".join(tpl.preview.split())[:120]) if x)
-        item.setData(ROLE_SUB, sub)
-        item.setData(ROLE_FAV, self.controller.library.usage.favourite(tpl.rel))
+    def _add_template(self, rows: list[Row], tpl: Template, group: str | None, *, show_category: bool) -> None:
+        number = 0
         if len(self._numbered) < 9:
-            self._numbered.append(self.list.count())
-            item.setData(ROLE_NUM, len(self._numbered))
-        self.list.addItem(item)
+            self._numbered.append(len(rows))
+            number = len(self._numbered)
+        rows.append(Row(tpl.name, template=tpl, group=group, number=number, show_category=show_category,
+                        favourite=self.controller.library.usage.favourite(tpl.rel)))
 
-    def _add_header(self, group: Group, folded: bool) -> None:
+    @staticmethod
+    def _group_title(group: Group) -> str:
         if group.key == FAVOURITES:
-            title = "★ " + t("picker.favourites")
-        elif group.key == RECENT:
-            title = t("picker.recent")
-        else:
-            title = folder_title(group.key) or t("picker.no_folder")
-        item = QListWidgetItem(title)
-        item.setData(ROLE_IS_HEADER, True)
-        item.setData(ROLE_GROUP, group.key)
-        item.setData(ROLE_COLLAPSED, folded)
-        item.setData(ROLE_COUNT, len(group.items))
-        # A folded header is a stop for the keyboard (Enter / → opens it); an open one is only clickable.
-        item.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable if folded else Qt.ItemIsEnabled)
-        self.list.addItem(item)
+            return t("picker.favourites")
+        if group.key == RECENT:
+            return t("picker.recent")
+        return folder_title(group.key) or t("picker.no_folder")
 
     def current_rel(self) -> str | None:
         item = self.list.currentItem()
@@ -340,11 +258,11 @@ class Picker(QWidget):
 
     def _is_stop(self, row: int) -> bool:
         item = self.list.item(row)
-        return item is not None and (not item.data(ROLE_IS_HEADER) or bool(item.data(ROLE_COLLAPSED)))
+        return item is not None and item.is_stop
 
     def _stops(self) -> list[int]:
         """Rows the keyboard can land on: templates and folded headers."""
-        return [r for r in range(self.list.count()) if self._is_stop(r)]
+        return [r for r, row in enumerate(self.list.rows) if row.is_stop]
 
     def _find_row(self, rel: str | None, group: str | None) -> int | None:
         if rel:
@@ -414,10 +332,16 @@ class Picker(QWidget):
         self._set_folded(item.data(ROLE_GROUP), False)
         return True
 
-    def _item_clicked(self, item: QListWidgetItem) -> None:
-        if item.data(ROLE_IS_HEADER):
-            self._set_folded(item.data(ROLE_GROUP), not item.data(ROLE_COLLAPSED))
-            self.search.setFocus()
+    def _row_clicked(self, row: int) -> None:
+        item = self.list.item(row)
+        if item is not None and item.is_header and item.group is not None:
+            self._set_folded(item.group, not item.collapsed)
+        self.search.setFocus()  # keep typing after a click
+
+    def _row_double_clicked(self, row: int) -> None:
+        item = self.list.item(row)
+        if item is not None and not item.is_header:
+            self._insert(False)
 
     def _view_toggled(self, grouped: bool) -> None:
         self.controller.settings.set("picker_view", "groups" if grouped else "list")
@@ -425,31 +349,88 @@ class Picker(QWidget):
         self.search.setFocus()
 
     # ------------------------------------------------------------------ internals
-    def _place(self, anchor: QPoint) -> None:
-        screen = QGuiApplication.screenAt(anchor) or QGuiApplication.primaryScreen()
-        area = screen.availableGeometry()
-        x = min(max(area.left(), anchor.x()), area.right() - self.width())
-        y = anchor.y() + 4
-        if y + self.height() > area.bottom():
-            y = max(area.top(), anchor.y() - self.height() - 28)
-        self.move(x, y)
-
     def _category_changed(self) -> None:
         self._category = self.category.currentData()
         self.refresh()
 
+    def _current_template(self) -> Template | None:
+        item = self.list.currentItem()
+        return item.template if item else None
+
+    def _show_nothing(self) -> None:
+        self._preview_timer.stop()
+        self._slow_timer.stop()
+        self._shown = None
+        self.preview_title.clear()
+        self.preview_info.clear()
+        self.preview.clear()
+        self.preview.hide()
+
     def _update_preview(self) -> None:
-        rel = self.current_rel()
-        if not self.preview.isVisible() or not rel:
+        tpl = self._current_template()
+        if tpl is None or not self.preview_pane.isVisible():
             return
-        tpl = self.controller.library.get(rel)
-        if tpl is None:
+        self.preview.show()
+        usage = self.controller.library.usage
+        used = usage.count(tpl.rel)
+        self.preview_title.setText(tpl.name)
+        self.preview_info.setText(" · ".join(x for x in (
+            folder_title(tpl.category), kind_label(tpl), tpl.abbreviation, ", ".join(tpl.tags), tpl.description,
+            t("picker.used", n=used) if used else "") if x))
+        self.preview_info.setToolTip(self.preview_info.text())
+        if self.controller.renderer.cached(tpl, self.controller.library.root) is not None:
+            self._show_preview(tpl)
+        else:  # read in the background: the file may still have to come from the cloud
+            self._slow_timer.start()
+            self.controller.preview_loader.request(tpl, self.controller.library.root)
+
+    def _preview_ready(self, rel: str) -> None:
+        tpl = self._current_template()
+        if tpl is not None and tpl.rel == rel and self.preview_pane.isVisible():
+            self._show_preview(tpl)
+
+    def _show_preview(self, tpl: Template) -> None:
+        self._slow_timer.stop()
+        root = self.controller.library.root
+        rendered = self.controller.renderer.render(tpl, root)
+        if self._shown and self._shown[1] is rendered:
             return
-        rendered = self.controller.renderer.render(tpl, self.controller.library.root)
+        self._shown = (tpl.rel, rendered)
         if tpl.kind == "image":
-            self.preview.setHtml(f'<img src="{tpl.path(self.controller.library.root).as_uri()}" width="{self.preview.width() - 30}"/>')
+            width = self.preview.viewport().width() - 16
+            self.preview.setHtml(f'<img src="{tpl.path(root).as_uri()}" width="{width}"/>')
+        elif rendered.html:
+            self.preview.setHtml(rendered.html)
         else:
-            self.preview.setHtml(rendered.html or "<pre>" + rendered.text + "</pre>")
+            self.preview.setPlainText(rendered.text)
+
+    def _preview_from_index(self) -> None:
+        tpl = self._current_template()
+        if tpl is not None:
+            self._shown = None
+            self.preview.setPlainText(tpl.preview)
+
+    def _context_menu(self, pos) -> None:
+        index = self.list.indexAt(pos)
+        item = self.list.item(index.row())
+        if item is None or item.is_header:
+            return
+        self.list.setCurrentRow(index.row())
+        rich = self.controller.settings.get("insert_mode") != "plain"
+        menu = QMenu(self)
+        for glyph, text, keys, slot in (
+                ("insert", t("picker.key_rich") if rich else t("picker.key_plain"), "Enter", lambda: self._insert(False)),
+                ("plain", t("picker.key_plain") if rich else t("picker.key_rich"), "Shift+Enter", lambda: self._insert(True)),
+                ("copy", t("picker.key_copy"), PICKER_SHORTCUTS["copy"], lambda: self._copy(False)),
+                (None, None, None, None),
+                ("star", t("tree.unfav") if item.favourite else t("tree.fav"), PICKER_SHORTCUTS["favourite"], self._toggle_fav),
+                ("edit", t("picker.edit"), PICKER_SHORTCUTS["edit"], self._edit)):
+            if glyph is None:
+                menu.addSeparator()
+            else:
+                menu.addAction(theme.glyph_icon(glyph), f"{text}\t{display(keys)}", slot)
+        menu.exec(self.list.viewport().mapToGlobal(pos))
+        menu.deleteLater()
 
     def _insert(self, shift: bool) -> None:
         if self._unfold_current():  # Enter on a folded header opens it
@@ -489,9 +470,8 @@ class Picker(QWidget):
             if self._grouped():  # the ★ group changes
                 self.refresh(select_rel=rel)
                 return
-            row = self.list.currentRow()
-            self.list.currentItem().setData(ROLE_FAV, self.controller.library.usage.favourite(rel))
-            self.list.setCurrentRow(row)
+            self.list.currentItem().favourite = self.controller.library.usage.favourite(rel)
+            self.list.row_changed(self.list.currentRow())
 
     def eventFilter(self, obj, event) -> bool:
         # Events can arrive while __init__ is still building the widgets.
@@ -541,6 +521,8 @@ class Picker(QWidget):
     def _hide_if_inactive(self) -> None:
         from PySide6.QtWidgets import QApplication
 
+        if QApplication.activePopupWidget() is not None:  # the context menu or the category list
+            return
         active = QApplication.activeWindow()
         if not self.isActiveWindow() and (active is None or active is self):
             self.hide()

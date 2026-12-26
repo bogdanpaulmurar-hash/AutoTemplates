@@ -26,6 +26,7 @@ from autotemplates.ui.codeedit import CodeEdit
 from autotemplates.ui.librarytree import ROLE_CAT, ROLE_REL, LibraryTree
 from autotemplates.ui.content import absolutize_images
 from autotemplates.ui.richedit import RichEdit, load_document, localize_images, with_shortcut
+from autotemplates.ui.widgets import search_icons
 
 log = logging.getLogger(__name__)
 
@@ -106,16 +107,16 @@ class EditorWindow(QMainWindow):
         top = QHBoxLayout()
         self.filter = QLineEdit()
         self.filter.setPlaceholderText(t("editor.filter"))
-        self.filter.setClearButtonEnabled(True)
+        search_icons(self.filter)
         self.filter.textChanged.connect(self.reload_tree)
         top.addWidget(self.filter, 1)
         self.new_btn = QToolButton()
-        self.new_btn.setIcon(theme.glyph_icon("new"))
+        theme.set_glyph(self.new_btn, "new")
         self.new_btn.setToolTip(t("editor.new"))
         self.new_btn.setPopupMode(QToolButton.InstantPopup)
         self.new_btn.setMenu(self._new_menu())
         top.addWidget(self.new_btn)
-        self.a_help = QAction(theme.glyph_icon("help"), t("tray.help"), self)
+        self.a_help = theme.set_glyph(QAction(t("tray.help"), self), "help")
         self.a_help.setShortcut(QKeySequence(EDITOR_SHORTCUTS["help"]))
         self.a_help.setShortcutContext(Qt.WindowShortcut)
         self.a_help.setToolTip(f"{t('tray.help')} ({EDITOR_SHORTCUTS['help']})")
@@ -133,7 +134,7 @@ class EditorWindow(QMainWindow):
         self.tree.currentItemChanged.connect(self._tree_selected)
         self.tree.dropped.connect(self._tree_dropped)
         ll.addWidget(self.tree, 1)
-        folder_btn = QPushButton(theme.glyph_icon("folder"), t("editor.open_folder"))
+        folder_btn = theme.set_glyph(QPushButton(t("editor.open_folder")), "folder")
         folder_btn.clicked.connect(self.c.open_library_folder)
         ll.addWidget(folder_btn)
 
@@ -147,10 +148,7 @@ class EditorWindow(QMainWindow):
         row1 = QHBoxLayout()
         self.name = QLineEdit()
         self.name.setPlaceholderText(t("editor.name"))
-        f = self.name.font()
-        f.setPointSize(f.pointSize() + 3)
-        f.setBold(True)
-        self.name.setFont(f)
+        self.name.setObjectName("TemplateName")
         self.category = QComboBox()
         self.category.setEditable(True)
         self.category.setMinimumWidth(180)
@@ -223,9 +221,9 @@ class EditorWindow(QMainWindow):
         self.view_label = QLabel()
         self.view_label.setObjectName("Muted")
         vrow.addWidget(self.view_label, 1)
-        convert = QPushButton(theme.glyph_icon("edit"), t("editor.convert"))
+        convert = theme.set_glyph(QPushButton(t("editor.convert")), "edit")
         convert.clicked.connect(self.convert_to_rich)
-        open_ext = QPushButton(theme.glyph_icon("doc"), t("editor.open_external"))
+        open_ext = theme.set_glyph(QPushButton(t("editor.open_external")), "doc")
         open_ext.clicked.connect(self._open_external)
         vrow.addWidget(open_ext)
         vrow.addWidget(convert)
@@ -247,10 +245,10 @@ class EditorWindow(QMainWindow):
         self.status = QLabel()
         self.status.setObjectName("Muted")
         bottom.addWidget(self.status, 1)
-        self.copy_btn = QPushButton(theme.glyph_icon("copy"), t("editor.copy"))
+        self.copy_btn = theme.set_glyph(QPushButton(t("editor.copy")), "copy")
         self.copy_btn.setToolTip(t("editor.copy_tip"))
         self.copy_btn.clicked.connect(self._copy_result)
-        self.save_btn = QPushButton(theme.glyph_icon("save"), t("editor.save"))
+        self.save_btn = theme.set_glyph(QPushButton(t("editor.save")), "save", "on_accent")
         self.save_btn.setObjectName("Primary")
         self.save_btn.clicked.connect(self.save)
         bottom.addWidget(self.copy_btn)
@@ -275,7 +273,7 @@ class EditorWindow(QMainWindow):
 
     # ================================================================ toolbar
     def _act(self, bar: QToolBar, icon: str, tip: str, slot, *, checkable=False, shortcut: str | None = None) -> QAction:
-        a = QAction(theme.glyph_icon(icon), t(tip), self)
+        a = theme.set_glyph(QAction(t(tip), self), icon)
         a.setCheckable(checkable)
         if shortcut:
             a.setShortcut(QKeySequence(shortcut))
@@ -287,7 +285,7 @@ class EditorWindow(QMainWindow):
 
     def _fmt(self, bar: QToolBar, icon: str, tip: str, name: str, *, checkable=False) -> QAction:
         """Toolbar button for a RichEdit formatting command; the shortcut itself is handled by RichEdit."""
-        a = QAction(theme.glyph_icon(icon), t(tip), self)
+        a = theme.set_glyph(QAction(t(tip), self), icon)
         a.setCheckable(checkable)
         a.setToolTip(with_shortcut(t(tip), name))
         a.triggered.connect(lambda _=False, n=name: self._run_format(n))
@@ -306,7 +304,7 @@ class EditorWindow(QMainWindow):
         lay.setSpacing(0)
         bar1, bar2 = QToolBar(), QToolBar()
         for b in (bar1, bar2):
-            b.setIconSize(QSize(22, 22))
+            b.setIconSize(QSize(18, 18))
             lay.addWidget(b)
         r = self.rich
         self._act(bar1, "undo", "fmt.undo", r.undo)
@@ -337,8 +335,8 @@ class EditorWindow(QMainWindow):
         self._fmt(bar1, "superscript", "fmt.superscript", "superscript")
         self._fmt(bar1, "subscript", "fmt.subscript", "subscript")
         bar1.addSeparator()
-        self.color_btn = self._color_button(bar1, "fmt.color", PRESET_COLORS, r.set_color, "A")
-        self.hl_btn = self._color_button(bar1, "fmt.highlight", HIGHLIGHTS, r.set_highlight, "H")
+        self.color_btn = self._color_button(bar1, "fmt.color", PRESET_COLORS, r.set_color, "color")
+        self.hl_btn = self._color_button(bar1, "fmt.highlight", HIGHLIGHTS, r.set_highlight, "highlight")
         bar1.addWidget(self._clear_button())
 
         group = QActionGroup(self)
@@ -354,7 +352,7 @@ class EditorWindow(QMainWindow):
         self._fmt(bar2, "outdent", "fmt.outdent", "outdent")
         self._fmt(bar2, "indent", "fmt.indent", "indent")
         spacing = QToolButton()
-        spacing.setIcon(theme.glyph_icon("spacing"))
+        theme.set_glyph(spacing, "spacing")
         spacing.setToolTip(t("fmt.spacing"))
         spacing.setPopupMode(QToolButton.InstantPopup)
         menu = QMenu(spacing)
@@ -368,7 +366,7 @@ class EditorWindow(QMainWindow):
         bar2.addSeparator()
         self._fmt(bar2, "link", "fmt.link", "link")
         table = QToolButton()
-        table.setIcon(theme.glyph_icon("table"))
+        theme.set_glyph(table, "table")
         table.setToolTip(t("fmt.table"))
         table.setPopupMode(QToolButton.InstantPopup)
         tmenu = QMenu(table)
@@ -388,7 +386,7 @@ class EditorWindow(QMainWindow):
         a_resize.setToolTip(t("fmt.resize_tip"))
         self._act(bar2, "code", "fmt.code", self._insert_code, shortcut=EDITOR_SHORTCUTS["code"])
         var = QToolButton()
-        var.setIcon(theme.glyph_icon("variable"))
+        theme.set_glyph(var, "variable")
         var.setToolTip(t("fmt.variable"))
         var.setPopupMode(QToolButton.InstantPopup)
         var.setMenu(self._variables_menu(var))
@@ -398,7 +396,7 @@ class EditorWindow(QMainWindow):
     def _clear_button(self) -> QToolButton:
         """Clear formatting: click = selection/paragraph; menu = whole document or paste as plain text."""
         btn = QToolButton()
-        btn.setIcon(theme.glyph_icon("clear"))
+        theme.set_glyph(btn, "clear")
         btn.setToolTip(with_shortcut(t("fmt.clear"), "clear"))
         btn.setPopupMode(QToolButton.MenuButtonPopup)
         btn.clicked.connect(lambda: self._run_format("clear"))
@@ -409,24 +407,24 @@ class EditorWindow(QMainWindow):
         btn.setMenu(menu)
         return btn
 
-    def _color_button(self, bar: QToolBar, tip: str, colors: list[str], apply, letter: str) -> QToolButton:
+    def _color_button(self, bar: QToolBar, tip: str, colors: list[str], apply, glyph: str) -> QToolButton:
         btn = QToolButton()
         btn.setToolTip(t(tip))
         btn.setPopupMode(QToolButton.MenuButtonPopup)
-        btn.setProperty("color", colors[2] if letter == "A" else colors[0])
-        btn.setIcon(theme.color_icon(btn.property("color"), letter))
+        btn.setProperty("color", colors[2] if glyph == "color" else colors[0])
+        theme.set_swatch(btn, btn.property("color"), glyph)
         btn.clicked.connect(lambda: apply(QColor(btn.property("color"))))
         menu = QMenu(btn)
 
         def choose(color: str | None) -> None:
             if color:
                 btn.setProperty("color", color)
-                btn.setIcon(theme.color_icon(color, letter))
+                theme.set_swatch(btn, color, glyph)
             apply(QColor(color) if color else None)
             self.rich.setFocus()
 
         for col in colors:
-            menu.addAction(theme.color_icon(col, " "), col, lambda c=col: choose(c))
+            menu.addAction(theme.color_icon(col), col, lambda c=col: choose(c))
         menu.addSeparator()
         menu.addAction(t("fmt.no_color"), lambda: choose(None))
 
@@ -460,17 +458,18 @@ class EditorWindow(QMainWindow):
 
     def _new_menu(self) -> QMenu:
         menu = QMenu(self)
-        menu.addAction(theme.glyph_icon("edit"), t("new.rich"), lambda: self.new_template("rich"))
-        menu.addAction(theme.glyph_icon("copy"), t("new.clipboard"), self.new_from_clipboard)
-        menu.addAction(theme.glyph_icon("text"), t("new.text"), lambda: self.new_template("text"))
-        menu.addAction(theme.glyph_icon("doc"), t("new.markdown"), lambda: self.new_template("markdown"))
-        code = menu.addMenu(theme.glyph_icon("code"), t("new.code"))
+        theme.set_glyph(menu.addAction(t("new.rich"), lambda: self.new_template("rich")), "edit")
+        theme.set_glyph(menu.addAction(t("new.clipboard"), self.new_from_clipboard), "copy")
+        theme.set_glyph(menu.addAction(t("new.text"), lambda: self.new_template("text")), "text")
+        theme.set_glyph(menu.addAction(t("new.markdown"), lambda: self.new_template("markdown")), "doc")
+        code = menu.addMenu(t("new.code"))
+        theme.set_glyph(code.menuAction(), "code")
         for lang in CODE_LANGS:
             if lang in NEW_CODE_EXT:
                 code.addAction(formats.LANGUAGE_NAMES.get(lang, lang), lambda l=lang: self.new_template("code", l))
         menu.addSeparator()
-        menu.addAction(theme.glyph_icon("import"), t("new.import"), self.import_files)
-        menu.addAction(theme.glyph_icon("folder"), t("new.category"), self.new_category)
+        theme.set_glyph(menu.addAction(t("new.import"), self.import_files), "import")
+        theme.set_glyph(menu.addAction(t("new.category"), self.new_category), "folder")
         return menu
 
     # ================================================================ settings
@@ -481,8 +480,15 @@ class EditorWindow(QMainWindow):
         self.rich.setFont(font)
         self.rich.document().setDefaultFont(font)
         self.code.set_code_font(s.get("code_font_family"), int(s.get("code_font_size")))
-        style = "monokai" if s.get("theme") == "dark" else "default"
-        self.code.highlighter.set_language(self.code.highlighter.language, style)
+        self.code.highlighter.set_language(self.code.highlighter.language, self._code_style())
+
+    @staticmethod
+    def _code_style() -> str:
+        return "monokai" if theme.is_dark() else "default"
+
+    def theme_changed(self) -> None:
+        self.code.highlighter.set_language(self.code.highlighter.language, self._code_style())
+        self.reload_tree()  # its icons
 
     # ================================================================ tree
     def reload_tree(self) -> None:
@@ -502,7 +508,7 @@ class EditorWindow(QMainWindow):
             parent_cat, _, leaf = cat.rpartition("/")
             parent = folder_item(parent_cat)
             item = QTreeWidgetItem([leaf])
-            item.setIcon(0, theme.glyph_icon("folder"))
+            item.setIcon(0, theme.glyph_icon("folder", "muted"))
             item.setData(0, ROLE_REL, None)
             item.setData(0, ROLE_CAT, cat)
             (parent.addChild(item) if parent else self.tree.addTopLevelItem(item))
@@ -510,8 +516,9 @@ class EditorWindow(QMainWindow):
             folders[cat] = item
             return item
 
-        for cat in self._all_categories():
-            if not query:
+        cats = self._all_categories()
+        if not query:
+            for cat in cats:
                 folder_item(cat)
         select = None
         for tpl in lib.templates:
@@ -520,8 +527,7 @@ class EditorWindow(QMainWindow):
             item = QTreeWidgetItem([("★ " if lib.usage.favourite(tpl.rel) else "") + tpl.name])
             item.setData(0, ROLE_REL, tpl.rel)
             item.setToolTip(0, f"{tpl.rel}\n{tpl.description}".strip())
-            icon = {"rich": "edit", "code": "code", "image": "image", "docx": "doc", "rtf": "doc"}.get(tpl.kind, "text")
-            item.setIcon(0, theme.glyph_icon(icon))
+            item.setIcon(0, theme.kind_icon(tpl.kind))
             parent = folder_item(tpl.category)
             (parent.addChild(item) if parent else self.tree.addTopLevelItem(item))
             if tpl.rel == keep:
@@ -531,7 +537,6 @@ class EditorWindow(QMainWindow):
             self.tree.blockSignals(True)
             self.tree.setCurrentItem(select)
             self.tree.blockSignals(False)
-        cats = self._all_categories()
         text = self.category.currentText()
         self.category.blockSignals(True)
         self.category.clear()
@@ -543,9 +548,7 @@ class EditorWindow(QMainWindow):
     def _all_categories(self) -> list[str]:
         root = self.c.library.root
         cats = set(self.c.library.categories())
-        if root.is_dir():
-            for folder in self.c.library.folders()[1:]:
-                cats.add(folder.relative_to(root).as_posix())
+        cats.update(folder.relative_to(root).as_posix() for folder in self.c.library.folders(cached=True)[1:])
         return sorted(cats, key=fold)
 
     def _tree_selected(self, item: QTreeWidgetItem | None, previous: QTreeWidgetItem | None) -> None:
@@ -707,6 +710,7 @@ class EditorWindow(QMainWindow):
         if ok and name.strip():
             path = self.c.library.root / parent / safe_name(name) if parent else self.c.library.root / safe_name(name)
             path.mkdir(parents=True, exist_ok=True)
+            self.c.library.forget_folders()
             self.reload_tree()
 
     def import_files(self) -> None:

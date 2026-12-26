@@ -40,7 +40,7 @@ py -3 -m venv .venv
 
 | In the list (Ctrl+Q) | |
 |---|---|
-| type | filters by name, category, tags, shortcut and content (diacritics optional: `raspuns` finds `Răspuns`) |
+| type | filters by name, category, tags, shortcut and content (diacritics optional: `raspuns` finds `Răspuns`; initials: `rd` finds `Reply - delay`; if nothing matches, a typo or two are forgiven) |
 | ↑ ↓ PgUp PgDn | choose |
 | **Enter** | insert with formatting (HTML + plain text on the clipboard, the target program takes the best one) |
 | **Shift+Enter** | insert as plain text |
@@ -48,8 +48,9 @@ py -3 -m venv .venv
 | Ctrl+C / Ctrl+Shift+C | copy only (formatted / plain) |
 | Ctrl+E · Ctrl+N · Ctrl+D | edit · new template · favourite |
 | Tab / Shift+Tab | next / previous category |
-| Ctrl+G (or the folder button) | grouped view ↔ plain list (remembered) |
+| Ctrl+G (or the groups button) | grouped view ↔ plain list (remembered) |
 | ← / → · Ctrl+↑ / Ctrl+↓ | grouped view: fold / open the current group · previous / next group |
+| right-click | actions of a template |
 | Esc | close |
 
 The clipboard you had before is restored after the insertion (setting).
@@ -99,7 +100,7 @@ Open it from the tray (double-click), the list (Ctrl+E) or DevPilot.
 - **New › From clipboard** turns whatever you copied (formatted text, screenshot, code) into a template.
 - Word (`.docx`), RTF and pictures are inserted as they are; *Make an editable copy* converts them to an editor template.
 - **Library tree:** drag templates and folders onto another folder (or onto empty space for the top level). Right-click a folder: *Rename*, *Move to…*, *Delete*. Nothing is overwritten: a same-name template becomes `Name (2)`; for a same-name folder you choose *Merge* or *Keep both*. Usage statistics and favourites follow the moved templates.
-- Delete moves templates and folders to the Recycle Bin (if the bin refuses, e.g. on a cloud drive, you are asked before a permanent delete). Statistics of deleted templates are kept for a number of days (Settings › Insertion), so a restore brings them back.
+- Delete moves templates and folders to the Recycle Bin (if the bin refuses, e.g. on a cloud drive, you are asked before a permanent delete). Statistics of deleted templates are kept for a number of days (Settings › List), so a restore brings them back.
 
 Formatting shortcuts (template editor and NoteIT):
 

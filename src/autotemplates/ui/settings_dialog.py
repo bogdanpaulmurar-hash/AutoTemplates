@@ -10,7 +10,7 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QCheckBox, QColorDialog, QComboBox, QDialog,
                                QDialogButtonBox, QFileDialog, QFontComboBox,
-                               QFormLayout, QGroupBox, QHBoxLayout, QLabel,
+                               QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QPushButton, QSpinBox,
                                QTabWidget, QVBoxLayout, QWidget)
 
@@ -24,6 +24,15 @@ from autotemplates.platform.hotkey import Hotkey
 from autotemplates.ui import theme as ui_theme
 
 
+def _page() -> tuple[QWidget, QFormLayout]:
+    page = QWidget()
+    form = QFormLayout(page)
+    form.setContentsMargins(18, 18, 18, 18)
+    form.setHorizontalSpacing(16)
+    form.setVerticalSpacing(10)
+    return page, form
+
+
 class SettingsDialog(QDialog):
     """Configuration dialog for hotkeys, paths, themes, and behavior."""
 
@@ -32,15 +41,14 @@ class SettingsDialog(QDialog):
         self.c = controller
         s = controller.settings
         self.setWindowTitle(t("settings.title"))
-        self.resize(560, 480)
+        self.resize(620, 560)
 
         lay = QVBoxLayout(self)
         tabs = QTabWidget()
         lay.addWidget(tabs)
 
         # ----------------------------------------------------------- General
-        g = QWidget()
-        gf = QFormLayout(g)
+        g, gf = _page()
         self.library = QLineEdit(str(s.library_dir) if not s.get("library_dir") else s.get("library_dir"))
         browse = QPushButton(t("settings.browse"))
         browse.clicked.connect(self._browse)
@@ -90,6 +98,7 @@ class SettingsDialog(QDialog):
         gf.addRow(t("settings.language"), self.language)
 
         self.theme = QComboBox()
+        self.theme.addItem(t("settings.theme_auto"), "auto")
         self.theme.addItem(t("settings.dark"), "dark")
         self.theme.addItem(t("settings.light"), "light")
         idx = self.theme.findData(s.get("theme"))
@@ -106,8 +115,7 @@ class SettingsDialog(QDialog):
         tabs.addTab(g, t("settings.general"))
 
         # --------------------------------------------------------- Insertion
-        i = QWidget()
-        inf = QFormLayout(i)
+        i, inf = _page()
         self.insert_mode = QComboBox()
         self.insert_mode.addItem(t("settings.mode_rich"), "rich")
         self.insert_mode.addItem(t("settings.mode_plain"), "plain")
@@ -150,9 +158,17 @@ class SettingsDialog(QDialog):
         self.restore_delay.setValue(int(s.get("restore_delay_ms")))
         inf.addRow(t("settings.restore_delay"), self.restore_delay)
 
+        self.date_fmt = QLineEdit(s.get("date_format"))
+        inf.addRow(t("settings.date_format"), self.date_fmt)
+        self.time_fmt = QLineEdit(s.get("time_format"))
+        inf.addRow(t("settings.time_format"), self.time_fmt)
+        tabs.addTab(i, t("settings.insertion"))
+
+        # -------------------------------------------------------------- List
+        p, pf = _page()
         self.preview = QCheckBox(t("settings.preview"))
         self.preview.setChecked(bool(s.get("picker_show_preview")))
-        inf.addRow("", self.preview)
+        pf.addRow("", self.preview)
 
         self.sort = QComboBox()
         self.sort.addItem(t("settings.sort_smart"), "smart")
@@ -161,29 +177,29 @@ class SettingsDialog(QDialog):
         idx = self.sort.findData(s.get("picker_sort"))
         if idx >= 0:
             self.sort.setCurrentIndex(idx)
-        inf.addRow(t("settings.sort"), self.sort)
+        pf.addRow(t("settings.sort"), self.sort)
 
         self.view = QComboBox()
         self.view.addItem(t("settings.view_groups"), "groups")
         self.view.addItem(t("settings.view_list"), "list")
         self.view.setCurrentIndex(max(0, self.view.findData(s.get("picker_view"))))
-        inf.addRow(t("settings.view"), self.view)
+        pf.addRow(t("settings.view"), self.view)
 
         self.recent_count = QSpinBox()
         self.recent_count.setRange(0, 20)
         self.recent_count.setValue(int(s.get("picker_recent_count")))
         self.recent_count.setToolTip(t("settings.recent_count_tip"))
-        inf.addRow(t("settings.recent_count"), self.recent_count)
+        pf.addRow(t("settings.recent_count"), self.recent_count)
 
         self.favs_in_folder = QCheckBox(t("settings.favourites_in_folder"))
         self.favs_in_folder.setChecked(bool(s.get("picker_favourites_in_folder")))
-        inf.addRow("", self.favs_in_folder)
+        pf.addRow("", self.favs_in_folder)
 
         self.stats_days = QSpinBox()
         self.stats_days.setRange(0, 3650)
         self.stats_days.setValue(int(s.get("stats_keep_days")))
         self.stats_days.setToolTip(t("settings.stats_keep_days_tip"))
-        inf.addRow(t("settings.stats_keep_days"), self.stats_days)
+        pf.addRow(t("settings.stats_keep_days"), self.stats_days)
 
         dim = QHBoxLayout()
         self.pw = QSpinBox()
@@ -195,17 +211,12 @@ class SettingsDialog(QDialog):
         dim.addWidget(self.pw)
         dim.addWidget(QLabel("×"))
         dim.addWidget(self.ph)
-        inf.addRow(t("settings.picker_size"), dim)
+        pf.addRow(t("settings.picker_size"), dim)
 
-        self.date_fmt = QLineEdit(s.get("date_format"))
-        inf.addRow(t("settings.date_format"), self.date_fmt)
-        self.time_fmt = QLineEdit(s.get("time_format"))
-        inf.addRow(t("settings.time_format"), self.time_fmt)
-        tabs.addTab(i, t("settings.insertion"))
+        tabs.addTab(p, t("settings.list"))
 
         # ------------------------------------------------------------ Editor
-        e = QWidget()
-        ef = QFormLayout(e)
+        e, ef = _page()
         self.ed_font = QFontComboBox()
         self.ed_font.setCurrentFont(QFont(s.get("editor_font_family")))
         self.ed_size = QSpinBox()
@@ -241,8 +252,7 @@ class SettingsDialog(QDialog):
         tabs.addTab(e, t("settings.editor"))
 
         # ------------------------------------------------------------ Backup
-        b = QWidget()
-        bf = QFormLayout(b)
+        b, bf = _page()
         what = QLabel(t("backup.what"))
         what.setWordWrap(True)
         bf.addRow(what)
@@ -284,26 +294,36 @@ class SettingsDialog(QDialog):
         self.finished.connect(lambda _=0: self._disconnect_backup())
         tabs.addTab(b, t("settings.backup"))
 
-        # ------------------------------------------------------ Version & About
-        about_box = QGroupBox("Despre AutoTemplates")
-        about_lay = QVBoxLayout(about_box)
-        ver_lbl = QLabel(f"<b>AutoTemplates v{__version__}</b> (cu NoteIT, Quick Launcher & Backup)")
-        ver_lbl.setStyleSheet("font-size: 10pt; color: #5b6cff;")
-        about_lay.addWidget(ver_lbl)
-
-        about = QLabel(t("settings.about", version=__version__, data=str(controller.paths.data_dir),
+        # ------------------------------------------------------------- About
+        about_page = QWidget()
+        about_lay = QVBoxLayout(about_page)
+        about_lay.setContentsMargins(18, 18, 18, 18)
+        about_lay.setSpacing(10)
+        head = QHBoxLayout()
+        logo = QLabel()
+        logo.setPixmap(ui_theme.app_icon().pixmap(48, 48))
+        head.addWidget(logo)
+        title = QLabel(f"AutoTemplates {__version__}")
+        title.setObjectName("Title")
+        head.addWidget(title, 1)
+        about_lay.addLayout(head)
+        about = QLabel(t("settings.about", data=str(controller.paths.data_dir),
                          managed=t("settings.managed_yes") if devpilot.managed() else t("settings.managed_no")))
-        about.setObjectName("Hint")
+        about.setObjectName("Muted")
         about.setWordWrap(True)
         about.setTextInteractionFlags(Qt.TextSelectableByMouse)
         about_lay.addWidget(about)
-        help_btn = QPushButton(ui_theme.glyph_icon("help"), t("help.open"))
+        help_btn = ui_theme.set_glyph(QPushButton(t("help.open")), "help")
         help_btn.clicked.connect(lambda: controller.show_help("settings", parent=self))
         about_lay.addWidget(help_btn, 0, Qt.AlignLeft)
-        lay.addWidget(about_box)
+        about_lay.addStretch(1)
+        tabs.addTab(about_page, t("settings.about_tab"))
         QShortcut(QKeySequence(HELP_KEY), self, activated=lambda: controller.show_help("settings", parent=self))
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText(t("settings.save"))
+        buttons.button(QDialogButtonBox.Ok).setObjectName("Primary")
+        buttons.button(QDialogButtonBox.Cancel).setText(t("editor.cancel"))
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)

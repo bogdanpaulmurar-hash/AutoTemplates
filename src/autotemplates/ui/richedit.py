@@ -100,16 +100,16 @@ class ImageResizeDialog(QDialog):
 
         # Header info
         info_orig = QLabel(t("image.orig_size", w=self.orig_w, h=self.orig_h))
-        info_orig.setStyleSheet("font-weight: bold; font-size: 10pt;")
+        info_orig.setObjectName("CardTitle")
         layout.addWidget(info_orig)
 
         info_curr = QLabel(t("image.curr_size", w=current_w, h=current_h))
-        info_curr.setStyleSheet("color: #9a9eab; font-size: 9pt;")
+        info_curr.setObjectName("Hint")
         layout.addWidget(info_curr)
 
         # Presets label
-        lbl_presets = QLabel("Preset-uri rapide / Quick presets:")
-        lbl_presets.setStyleSheet("font-size: 8.5pt; color: #9a9eab; margin-top: 4px;")
+        lbl_presets = QLabel(t("image.presets"))
+        lbl_presets.setObjectName("Hint")
         layout.addWidget(lbl_presets)
 
         row_presets = QHBoxLayout()
@@ -179,7 +179,7 @@ class ImageResizeDialog(QDialog):
         btn_row.setSpacing(8)
 
         self.btn_del = QPushButton("🗑️ " + t("image.delete"))
-        self.btn_del.setStyleSheet("color: #ff6b6b;")
+        self.btn_del.setObjectName("Danger")
         self.btn_del.clicked.connect(self._on_delete)
         btn_row.addWidget(self.btn_del)
 
@@ -191,7 +191,7 @@ class ImageResizeDialog(QDialog):
 
         btn_apply = QPushButton(t("image.apply"))
         btn_apply.setObjectName("Primary")
-        btn_apply.setStyleSheet("background: #5b6cff; color: white; font-weight: bold;")
+        btn_apply.setObjectName("Primary")
         btn_apply.clicked.connect(self.accept)
         btn_row.addWidget(btn_apply)
 

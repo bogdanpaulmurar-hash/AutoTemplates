@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 
+from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QFont, QTextDocument
 
 from autotemplates.core import formats, highlight
@@ -15,6 +17,8 @@ from autotemplates.core.library import Template
 from autotemplates.core.settings import Settings
 
 log = logging.getLogger(__name__)
+
+CACHE_SIZE = 100
 
 
 @dataclass
@@ -49,24 +53,49 @@ class Renderer:
         self.settings = settings
         self.cache_dir = cache_dir
         self._cache: OrderedDict[tuple, Rendered] = OrderedDict()
+        self._lock = threading.Lock()  # the preview loader renders on its own thread
+        self._docx_lock = threading.Lock()  # both threads could unpack the pictures of the same document
 
     def clear(self) -> None:
-        self._cache.clear()
+        with self._lock:
+            self._cache.clear()
+
+    def _key(self, tpl: Template, path: Path) -> tuple:
+        s = self.settings
+        return (str(path), tpl.mtime, tpl.size, s.get("code_style"), s.get("code_font_family"), s.get("code_font_size"),
+               s.get("code_background"), s.get("editor_font_family"), s.get("editor_font_size"))
+
+    def cached(self, tpl: Template, root: Path) -> Rendered | None:
+        """The rendered template if it is ready, without touching the disk."""
+        key = self._key(tpl, tpl.path(root))
+        with self._lock:
+            hit = self._cache.get(key)
+            if hit is not None:
+                self._cache.move_to_end(key)
+            return hit
 
     def render(self, tpl: Template, root: Path) -> Rendered:
-        path = tpl.path(root)
-        s = self.settings
-        key = (str(path), tpl.mtime, tpl.size, s.get("code_style"), s.get("code_font_family"), s.get("code_font_size"),
-               s.get("code_background"), s.get("editor_font_family"), s.get("editor_font_size"))
-        hit = self._cache.get(key)
+        hit = self.cached(tpl, root)
         if hit is not None:
-            self._cache.move_to_end(key)
             return hit
+        path = tpl.path(root)
+        key = self._key(tpl, path)  # before reading: the settings may change meanwhile
         rendered = self._render(tpl, path)
-        self._cache[key] = rendered
-        while len(self._cache) > 40:
-            self._cache.popitem(last=False)
+        with self._lock:
+            self._cache[key] = rendered
+            while len(self._cache) > CACHE_SIZE:
+                self._cache.popitem(last=False)
         return rendered
+
+    def preload(self, tpl: Template, root: Path) -> None:
+        """The slow part of ``render``, safe outside the UI thread."""
+        if tpl.kind in ("rich", "markdown"):  # these need QTextDocument, which stays on the UI thread
+            try:
+                tpl.path(root).read_bytes()  # afterwards the file is in the system cache
+            except OSError:
+                pass
+        else:
+            self.render(tpl, root)
 
     def code(self, code: str, language: str) -> str:
         s = self.settings
@@ -101,7 +130,8 @@ class Renderer:
                 return Rendered(formats.rtf_to_html(source), formats.rtf_to_text(source), rtf=raw)
             if kind == "docx":
                 media = self.cache_dir / "docx" / f"{abs(hash(str(path))) & 0xFFFFFFFF:08x}"
-                result = formats.docx_to_html(path, media)
+                with self._docx_lock:
+                    result = formats.docx_to_html(path, media)
                 return Rendered(result.html, result.text)
             if kind == "image":
                 return Rendered(f'<img src="{path.resolve().as_uri()}"/>', "", image=path, variables=False)
@@ -109,3 +139,43 @@ class Renderer:
             log.exception("Could not read %s", path)
             return Rendered(f"<p style='color:#c62828'>{exc}</p>", "", variables=False)
         return Rendered("", "", variables=False)
+
+
+class PreviewLoader(QObject):
+    """Reads templates for the preview on a background thread; only the last request matters."""
+
+    ready = Signal(str)  # rel
+
+    def __init__(self, renderer: Renderer, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._renderer = renderer
+        self._lock = threading.Lock()
+        self._next: tuple[Template, Path] | None = None
+        self._running = False
+        self._stopped = False
+
+    def request(self, tpl: Template, root: Path) -> None:
+        with self._lock:
+            self._next = (tpl, root)
+            if self._running or self._stopped:
+                return
+            self._running = True
+        threading.Thread(target=self._work, name="preview", daemon=True).start()
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped, self._next = True, None
+
+    def _work(self) -> None:
+        while True:
+            with self._lock:
+                job, self._next = self._next, None
+                if job is None:
+                    self._running = False
+                    return
+            try:
+                self._renderer.preload(*job)
+            except Exception:  # noqa: BLE001
+                log.exception("Could not load the preview of %s", job[0].rel)
+            if not self._stopped:
+                self.ready.emit(job[0].rel)

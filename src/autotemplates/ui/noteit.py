@@ -57,7 +57,7 @@ class NoteITWindow(QWidget):
         self.setObjectName("NoteITWindow")
         self.setWindowTitle(t("noteit.window_title"))
         self.setWindowIcon(theme.app_icon())
-        self.resize(560, 600)
+        self.resize(620, 620)
         self.setMinimumSize(400, 420)
 
         self.state_dir = self.controller.paths.data_dir / "noteit"
@@ -85,22 +85,6 @@ class NoteITWindow(QWidget):
 
     # ================================================================ UI
     def _setup_ui(self) -> None:
-        c = theme.colors(self.controller.settings.get("theme", "dark"))
-        self.setStyleSheet(f"""
-            QWidget#NoteITWindow {{ background: {c['bg']}; }}
-            QLineEdit#NoteTitle {{
-                font-size: 13pt; font-weight: bold; padding: 6px 10px; border-radius: 6px;
-                background: {c['panel']}; color: {c['text']}; border: 1px solid {c['border']};
-            }}
-            QLineEdit#NoteTitle:focus {{ border: 1px solid {theme.ACCENT}; }}
-            QComboBox {{
-                padding: 4px 8px; border-radius: 6px;
-                background: {c['panel']}; color: {c['text']}; border: 1px solid {c['border']};
-            }}
-            QToolButton {{ background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 4px; }}
-            QToolButton:hover {{ background: {c['hover']}; border: 1px solid {c['border']}; }}
-        """)
-
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(8)
@@ -109,23 +93,23 @@ class NoteITWindow(QWidget):
         top_bar = QHBoxLayout()
         top_bar.setSpacing(6)
         lbl_folder = QLabel(t("noteit.folder"))
-        lbl_folder.setStyleSheet(f"color: {c['muted']}; font-weight: 500;")
+        lbl_folder.setObjectName("Hint")
         top_bar.addWidget(lbl_folder)
 
         self.combo_folder = QComboBox()
         self.combo_folder.setEditable(True)  # a new sub-folder can be typed ("Notes/Meetings")
-        self.combo_folder.setMinimumWidth(180)
+        self.combo_folder.setMinimumWidth(140)
         self.combo_folder.setToolTip(t("noteit.folder_tip"))
         self.combo_folder.activated.connect(self._folder_activated)
         top_bar.addWidget(self.combo_folder, 1)
 
         self.lbl_time = QLabel()
-        self.lbl_time.setStyleSheet(f"color: {c['muted']}; font-size: 8.5pt;")
+        self.lbl_time.setObjectName("Hint")
         top_bar.addWidget(self.lbl_time)
 
         self.btn_new = self._tool_button("new", t("noteit.new_note"), self.new_note)
         top_bar.addWidget(self.btn_new)
-        self.btn_last = self._tool_button("undo", t("noteit.last_note"), self.restore_last)
+        self.btn_last = self._tool_button("history", t("noteit.last_note"), self.restore_last)
         top_bar.addWidget(self.btn_last)
         self.btn_discard = self._tool_button("delete", with_shortcut(t("noteit.discard_tip"), "discard"),
                                              self.discard_note)
@@ -155,33 +139,33 @@ class NoteITWindow(QWidget):
 
         bar = QHBoxLayout()
         bar.setSpacing(8)
-        self.btn_copy_close = QPushButton(t("noteit.copy_close"))
+        self.btn_copy_close = QPushButton(t("noteit.copy_close").replace("&", "&&"))  # not a mnemonic
         self.btn_copy_close.setToolTip("Ctrl+Enter")
-        self.btn_copy_close.setStyleSheet(f"background: {theme.ACCENT}; color: white; font-weight: bold; "
-                                          "padding: 6px 14px; border-radius: 6px;")
+        self.btn_copy_close.setObjectName("Primary")
+        theme.set_glyph(self.btn_copy_close, "copy", "on_accent")
         self.btn_copy_close.clicked.connect(lambda: self._copy_and_close())
         bar.addWidget(self.btn_copy_close)
 
         self.btn_save = QPushButton(t("noteit.save"))
         self.btn_save.setToolTip("Ctrl+S")
-        self.btn_save.setIcon(theme.glyph_icon("save"))
+        theme.set_glyph(self.btn_save, "save")
         self.btn_save.clicked.connect(lambda: self._save_note())
         bar.addWidget(self.btn_save)
 
         self.btn_email = QPushButton(t("noteit.send_email"))
-        self.btn_email.setIcon(theme.glyph_icon("mail"))
+        theme.set_glyph(self.btn_email, "mail")
         self.btn_email.clicked.connect(self._send_via_email)
         bar.addWidget(self.btn_email)
 
         self.btn_onenote = QPushButton(t("noteit.send_onenote"))
-        self.btn_onenote.setIcon(theme.glyph_icon("onenote"))
+        theme.set_glyph(self.btn_onenote, "onenote")
         self.btn_onenote.clicked.connect(self._send_to_onenote)
         bar.addWidget(self.btn_onenote)
         layout.addLayout(bar)
 
     def _tool_button(self, icon: str, tip: str, slot) -> QToolButton:
         btn = QToolButton()
-        btn.setIcon(theme.glyph_icon(icon))
+        theme.set_glyph(btn, icon)
         btn.setToolTip(tip)
         btn.clicked.connect(lambda: slot())
         return btn
@@ -207,7 +191,7 @@ class NoteITWindow(QWidget):
         lay.addWidget(self._tool_button("resize", t("fmt.resize_tip"), lambda: self.editor.prompt_resize_image()))
         hint = QLabel(t("noteit.shortcuts_hint"))
         hint.setToolTip(t("noteit.shortcuts_tip"))
-        hint.setStyleSheet("color: #9a9eab; font-size: 8.5pt;")
+        hint.setObjectName("Hint")
         lay.addSpacing(6)
         lay.addWidget(hint)
         lay.addStretch(1)
@@ -222,7 +206,7 @@ class NoteITWindow(QWidget):
 
     def _clear_button(self) -> QToolButton:
         btn = QToolButton()
-        btn.setIcon(theme.glyph_icon("clear"))
+        theme.set_glyph(btn, "clear")
         btn.setToolTip(with_shortcut(t("noteit.fmt_clear"), "clear"))
         btn.setPopupMode(QToolButton.MenuButtonPopup)
         btn.clicked.connect(lambda: self.editor.run_format("clear"))
@@ -234,7 +218,7 @@ class NoteITWindow(QWidget):
         return btn
 
     def _update_pin_icon(self) -> None:
-        self.btn_pin.setIcon(theme.glyph_icon("pin" if self.btn_pin.isChecked() else "unpin"))
+        theme.set_glyph(self.btn_pin, "pin" if self.btn_pin.isChecked() else "unpin")
 
     def _toggle_stay_on_top(self, checked: bool) -> None:
         self._update_pin_icon()
@@ -248,7 +232,7 @@ class NoteITWindow(QWidget):
         root = Path(lib.root)
         rels: set[str] = set()
         try:
-            for folder in lib.folders():
+            for folder in lib.folders(cached=True):
                 if folder != root:
                     rels.add(folder.relative_to(root).as_posix())
         except (OSError, ValueError):
@@ -582,7 +566,7 @@ class OneNoteSectionDialog(QDialog):
         lay.addWidget(self.tree, 1)
         hint = QLabel(t("noteit.onenote_hint"))
         hint.setWordWrap(True)
-        hint.setStyleSheet("color: #9a9eab; font-size: 8.5pt;")
+        hint.setObjectName("Hint")
         lay.addWidget(hint)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)

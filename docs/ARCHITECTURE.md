@@ -115,12 +115,26 @@ for other apps. Both carry the original bytes: pictures are never recompressed o
 - Opened from the modal Settings dialog it is a child window of that dialog (otherwise it could not be used);
   opened from a stay-on-top NoteIT it stays on top too.
 
+## Look (`ui/theme.py`, `ui/icons.py`, `ui/popup.py`)
+
+- One application style sheet and palette. Widgets get colours through object names (`Primary`, `Hint`, `Card`,
+  `Key`…), never their own style sheets, so a theme change reaches every open window.
+- Icons are SVG fragments in `icons.py`. Set them with `theme.set_glyph` / `set_swatch`; they are redrawn on a
+  theme change. Style-sheet arrows and ticks are written to the cache folder (style sheets need files).
+- Theme `auto` follows `QStyleHints.colorScheme`.
+- Frameless windows derive from `PopupWindow` (painted shadow; positions and sizes refer to the visible frame).
+- The global `QToolButton` rule also hits the buttons inside `QLineEdit`; keep the `QLineEdit QToolButton` reset.
+
 ## Performance
 
 - The picker is created 300 ms after start-up while idle and is reused; opening it only filters a list in memory.
 - The index (`index.json`) keeps name, category, tags, preview and search text; on start only new/changed files
   (size + mtime) are read. Scans run on a background thread; a `QFileSystemWatcher` triggers a debounced rescan.
-- Pygments and the docx reader are imported only when needed; rendered templates are cached (40 entries).
+- Pygments and the docx reader are imported only when needed; rendered templates are cached (100 entries).
+- The picker list is a `QAbstractListModel` + delegate (`ui/templatelist.py`): no item objects per keystroke.
+- Previews of uncached templates are read by `PreviewLoader` on a thread (cloud files may need downloading);
+  rich and Markdown rendering stays on the UI thread (`QTextDocument`).
+- `Library.folders(cached=True)` reuses the last scan; never walk the library on the UI thread.
 - Measured (Linux test machine, 1 000 text templates): first scan 280 ms, cached rescan 55 ms, search 1–5 ms per keystroke.
 
 ## Storage format of editor templates
