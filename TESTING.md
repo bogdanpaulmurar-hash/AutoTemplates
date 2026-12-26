@@ -5,6 +5,14 @@ Pași de test pentru versiunile netestate pe Windows. Ce a fost confirmat (✅ �
 ## Actualizare înainte de test
 Închizi AutoTemplates din tray (Ieșire). În clona locală: `git pull`, apoi `Install.bat` (reinstalează codul și repornește aplicația). Opțional `pytest`. La 0.3.0 (pywin32 nou) reinstalarea e obligatorie. Versiunea apare în Setări › Despre.
 
+## 0.4.0 — aspect nou, listă mai rapidă (netestat pe Windows)
+1. `Install.bat`, apoi `python -m autotemplates --self-test` din venv: trebuie „self-test ok”.
+2. Ctrl+Q: meniul apare la cursor, cu umbră și colțuri rotunde (fără chenar negru). N / T / Enter / Esc merg ca înainte.
+3. Lista: scrii greșit un cuvânt („confrimare”) → „Potriviri apropiate”; inițialele unui nume îl găsesc; click dreapta pe un template deschide meniul; Enter inserează.
+4. Click în afara listei o închide; meniul de categorii și click dreapta NU o închid.
+5. Setări → Temă „Ca în Windows”, apoi schimbi tema Windows: ferestrele și barele de titlu se schimbă.
+6. Ecran la 125% / 150%: pictogramele sunt clare. Cu biblioteca în Google Drive: săgețile prin listă nu se blochează.
+
 ## Unreleased — OneNote subpagină și NoteIT (netestat pe Windows)
 1. NoteIT → Trimite OneNote: apare arborele caiet / secțiune / pagină. Alege o secțiune: pagină nouă la sfârșit.
 2. Alege o pagină existentă: nota apare ca subpagină imediat sub ea.

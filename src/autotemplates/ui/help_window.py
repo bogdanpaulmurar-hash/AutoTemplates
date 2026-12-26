@@ -12,6 +12,7 @@ from autotemplates.core.library import fold
 from autotemplates.core.shortcuts import HELP_KEY
 from autotemplates.i18n import get_language, t
 from autotemplates.ui import theme
+from autotemplates.ui.widgets import search_icons
 
 ROLE_ID = Qt.UserRole + 1
 _LOOSE = {"a": "[aăâ]", "i": "[iî]", "s": "[sșş]", "t": "[tțţ]"}
@@ -39,13 +40,13 @@ class HelpWindow(QDialog):
         top = QHBoxLayout()
         self.search = QLineEdit()
         self.search.setObjectName("Search")
-        self.search.setClearButtonEnabled(True)
+        search_icons(self.search)
         self.search.textChanged.connect(self._filter)
         top.addWidget(self.search, 1)
         root.addLayout(top)
 
         self.list = QListWidget()
-        self.list.setMinimumWidth(190)
+        self.list.setMinimumWidth(230)
         self.list.currentItemChanged.connect(lambda item, _prev: self._show(item))
         self.browser = QTextBrowser()
         self.browser.setOpenLinks(False)
@@ -54,7 +55,7 @@ class HelpWindow(QDialog):
         split.addWidget(self.browser)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 4)
-        split.setSizes([210, 690])
+        split.setSizes([240, 660])
         root.addWidget(split, 1)
 
         self.none = QLabel()

@@ -167,7 +167,12 @@ def _picker(tr: Tr, c: Mapping[str, Any], li: int) -> str:
         "<p>" + tr(f"Se deschide sub cursor la {_k(c['hotkey'])}. Căutarea nu ține cont de diacritice: "
                    "„raspuns” găsește „Răspuns”. Prescurtarea exactă a unui template apare prima.",
                    f"Opens under the caret on {_k(c['hotkey'])}. Search ignores diacritics: "
-                   "“raspuns” finds “Răspuns”. A template's exact shortcut comes first.") + "</p>"
+                   "“raspuns” finds “Răspuns”. A template's exact shortcut comes first.") + " "
+                   + tr("Merg și inițialele („rd” găsește „Reply - delay”), iar dacă nimic nu se potrivește, "
+                        "o greșeală sau două de tastare sunt iertate („Potriviri apropiate”). Click dreapta pe un "
+                        "template deschide acțiunile lui.",
+                        "Initials work too (“rd” finds “Reply - delay”), and when nothing matches, a typo or two "
+                        "are forgiven (“Close matches”). Right-click a template for its actions.") + "</p>"
         + "<p><b>" + tr("Grupuri", "Groups") + ":</b> " + groups + " "
         + tr("Grupurile pliate se țin minte. La căutare rămân doar grupurile cu rezultate, toate deschise.",
              "Folded groups are remembered. While searching only groups with results stay, all open.") + "</p>"
@@ -289,23 +294,26 @@ def _variables(tr: Tr, c: Mapping[str, Any], li: int) -> str:
 def _settings(tr: Tr, c: Mapping[str, Any], li: int) -> str:
     items = [
         tr("<b>General</b>: folderul bibliotecii, tasta rapidă (o scrii sau apeși combinația), meniul rapid "
-           "NoteIT / Templates, tasta NoteIT, limba, tema, pornirea cu Windows.",
+           "NoteIT / Templates, tasta NoteIT, limba, tema (întunecată, luminoasă sau ca în Windows), pornirea cu "
+           "Windows.",
            "<b>General</b>: library folder, hotkey (type it or press the combination), the NoteIT / Templates "
-           "quick menu, NoteIT hotkey, language, theme, start with Windows."),
+           "quick menu, NoteIT hotkey, language, theme (dark, light or same as Windows), start with Windows."),
         tr("<b>Inserare</b>: ce face Enter (Shift+Enter face celălalt format), fontul textului fără font "
            "propriu, pozele, lipirea în Outlook/Word cu formatarea sursei, restaurarea clipboardului și pauzele, "
-           "previzualizarea, sortarea, grupurile din picker, grupul Recente, favoritele, cât se păstrează "
-           "statisticile template-urilor șterse, mărimea pickerului, formatul datei și orei.",
+           "formatul datei și orei.",
            "<b>Insertion</b>: what Enter does (Shift+Enter does the other format), font of text without its "
            "own font, pictures, Outlook/Word paste keeping the source formatting, clipboard restore and delays, "
-           "preview, sorting, picker groups, the Recent group, favourites, how long statistics of deleted "
-           "templates are kept, picker size, date and time format."),
+           "date and time format."),
+        tr("<b>Listă</b>: previzualizarea, sortarea, grupurile din picker, grupul Recente, favoritele, cât se "
+           "păstrează statisticile template-urilor șterse, mărimea pickerului.",
+           "<b>List</b>: preview, sorting, picker groups, the Recent group, favourites, how long statistics of "
+           "deleted templates are kept, picker size."),
         tr("<b>Editor</b>: fonturile editorului și ale codului, tema de culori pentru cod, fundalul blocului "
            "de cod inserat.",
            "<b>Editor</b>: editor and code fonts, code colour theme, background of inserted code blocks."),
         tr("<b>Backup</b>: vezi secțiunea Backup și restaurare.", "<b>Backup</b>: see Backup and restore."),
-        tr("<b>Despre</b> (jos): versiunea, folderul de date și butonul pentru acest ghid.",
-           "<b>About</b> (bottom): version, data folder and the button for this guide."),
+        tr("<b>Despre</b>: versiunea, folderul de date și butonul pentru acest ghid.",
+           "<b>About</b>: version, data folder and the button for this guide."),
     ]
     return (
         "<p>" + tr("Din tray → Setări, din picker (Ctrl+,) sau din editor.",

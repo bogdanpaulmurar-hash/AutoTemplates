@@ -23,7 +23,7 @@ from autotemplates.i18n import t
 from autotemplates.platform import devpilot, win32
 from autotemplates.platform.hotkey import Hotkey, HotkeyListener
 from autotemplates.ui import theme
-from autotemplates.ui.content import Renderer
+from autotemplates.ui.content import PreviewLoader, Renderer
 from autotemplates.ui.inserter import Inserter
 
 log = logging.getLogger(__name__)
@@ -81,6 +81,7 @@ class Controller(QObject):
         i18n.set_language(settings.get("language"))
         self.library = Library(settings.library_dir, paths.index_file, paths.usage_file)
         self.renderer = Renderer(settings, paths.data_dir / "cache")
+        self.preview_loader = PreviewLoader(self.renderer, self)
         self.inserter = Inserter(settings, self)
         self.tray: QSystemTrayIcon | None = None
         self._picker = None
@@ -111,6 +112,7 @@ class Controller(QObject):
     # ================================================================ start / stop
     def start(self) -> None:
         theme.apply_theme(self.qt_app, self.settings.get("theme"))
+        self.qt_app.styleHints().colorSchemeChanged.connect(self._system_theme_changed)
         self.register_hotkey()
         self._ensure_library()
         self.rescan()
@@ -124,6 +126,7 @@ class Controller(QObject):
 
     def shutdown(self) -> None:
         self.listener.stop()
+        self.preview_loader.stop()
         if self.tray:
             self.tray.hide()
 
@@ -368,9 +371,7 @@ class Controller(QObject):
         if key in ("hotkey", "noteit_hotkey"):
             self.register_hotkey()
         elif key == "theme":
-            theme.apply_theme(self.qt_app, value)
-            if self._editor:
-                self._editor.apply_settings()
+            self._apply_theme()
         elif key == "language":
             i18n.set_language(value)
             self.notify(t("tray.restart_language"))
@@ -380,8 +381,6 @@ class Controller(QObject):
             self.rescan()
         elif key in ("editor_font_family", "editor_font_size", "code_font_family", "code_font_size") and self._editor:
             self._editor.apply_settings()
-        elif key.startswith("code_"):
-            self.renderer.clear()
         elif key == "start_with_windows" and not devpilot.owns("autostart"):
             from autotemplates.platform.autostart import Autostart
 
@@ -389,6 +388,20 @@ class Controller(QObject):
                 Autostart().set_enabled(bool(value))
             except OSError:
                 log.exception("Could not update the autostart entry")
+
+    def _apply_theme(self) -> None:
+        theme.apply_theme(self.qt_app, self.settings.get("theme"))
+        if self._editor:
+            self._editor.theme_changed()
+
+    def _system_theme_changed(self, _scheme) -> None:
+        # Not at once: apply_theme itself changes the scheme, and must not be re-entered.
+        if self.settings.get("theme") == "auto":
+            QTimer.singleShot(0, self._follow_system_theme)
+
+    def _follow_system_theme(self) -> None:
+        if self.settings.get("theme") == "auto" and theme.colors("auto") is not theme.colors():
+            self._apply_theme()
 
     # ================================================================ library
     def rescan(self, sync: bool = False) -> None:
@@ -422,6 +435,7 @@ class Controller(QObject):
         finally:
             self._scan_lock.release()
             self.watcher.blockSignals(False)
+            self.library.forget_folders()
             self.rescan()
             self.library_changed()
 
@@ -430,18 +444,17 @@ class Controller(QObject):
             self.library.usage.purge((t.rel for t in self.library.templates), self.settings.get("stats_keep_days"))
         except Exception:  # noqa: BLE001
             log.exception("Could not purge old statistics")
-        folders = [str(p) for p in self.library.folders()]
+        folders = [str(p) for p in self.library.folders(cached=True)]
         old = set(self.watcher.directories())
         if old != set(folders):
             if old:
                 self.watcher.removePaths(list(old))
             if folders:
-                self.watcher.addPaths([f for f in folders if Path(f).is_dir()])
+                self.watcher.addPaths(folders)
         if changed:
             self.library_changed()
 
     def library_changed(self) -> None:
-        self.renderer.clear()
         if self._picker is not None:
             self._picker.reload_categories()
             if self._picker.isVisible():
@@ -550,12 +563,12 @@ class Controller(QObject):
                                     (None, None, None), ("tray.folder", "folder", "folder"),
                                     ("tray.reload", "refresh", "reload"), ("tray.backup", "save", "backup"),
                                     ("tray.settings", "settings", "settings"), ("tray.help", "help", "help"),
-                                    (None, None, None), ("tray.quit", "delete", "quit")):
+                                    (None, None, None), ("tray.quit", "quit", "quit")):
             if label is None:
                 menu.addSeparator()
                 continue
             text = t(label) + (f"\t{self.settings.get('hotkey')}" if action == "picker" else "")
-            a = QAction(theme.glyph_icon(icon), text, menu)
+            a = theme.set_glyph(QAction(text, menu), icon)
             a.triggered.connect(lambda _=False, act=action: self.run_action({"action": act}))
             menu.addAction(a)
         tray.setContextMenu(menu)
